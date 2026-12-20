@@ -22,6 +22,7 @@ js/world.js                      scene, drone model, obstacles, courses
 js/input.js                      Web Serial, stick setup wizard, keyboard, gamepad
 js/vendor/three.module.js        three.js r169, bundled so no network is needed
 arduino/drone_controller/        the controller sketch
+ARDUINO.md, ARDUINO.ru.md        wiring and setup guide, English and Russian
 tools/serve.py                   local server that defeats module caching
 tools/check_arduino.py           hardware check without the browser
 tools/test_input.mjs             input logic test without browser or hardware
@@ -54,7 +55,8 @@ Arduino, leaving the keyboard.
 ## Connecting the Arduino
 
 The step-by-step guide, with the wiring diagram, the setup wizard and the usual
-mistakes, is in [ARDUINO.md](ARDUINO.md). In short:
+mistakes, is in [ARDUINO.md](ARDUINO.md) — also in Russian, for teaching, as
+[ARDUINO.ru.md](ARDUINO.ru.md). In short:
 
 1. Wire it up (pinout at the top of the sketch): left joystick to `A0`/`A1` and
    `D2`, right to `A2`/`A3` and `D3`, power to `5V`/`GND`.

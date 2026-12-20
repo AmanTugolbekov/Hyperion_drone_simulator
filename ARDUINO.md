@@ -1,7 +1,7 @@
 # Connecting and setting up the Arduino
 
 A step-by-step guide, from the wires to a configured controller. Written to be
-handed out in a lesson as it is.
+handed out in a lesson as it is. In Russian: [ARDUINO.ru.md](ARDUINO.ru.md).
 
 ---
 
