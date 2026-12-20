@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Симулятор дрона · обучение полётам</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./js/vendor/three.module.js" } }
+</script>
+</head>
+<body>
+
+<canvas id="view"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-row">
+    <div class="gauge"><span class="label">высота</span><span class="value"><b id="h-alt">0.0</b> м</span></div>
+    <div class="gauge"><span class="label">скорость</span><span class="value"><b id="h-spd">0.0</b> м/с</span></div>
+    <div class="gauge"><span class="label">газ</span><span class="value"><b id="h-thr">0</b> %</span></div>
+    <div class="gauge"><span class="label">батарея</span><span class="value"><b id="h-bat">100</b> %</span>
+      <div class="bat"><div id="bat-fill"></div></div>
+    </div>
+    <div class="gauge"><span class="label">режим</span><span class="value"><b id="h-mode">Angle</b></span></div>
+    <div class="gauge"><span class="label">ворота</span><span class="value"><b id="h-gates">—</b></span></div>
+    <div class="gauge"><span class="label">время</span><span class="value"><b id="h-time">—</b> с</span></div>
+    <div class="gauge"><span class="label">управление</span><span class="value"><b id="h-src">клавиатура</b></span></div>
+  </div>
+
+  <div id="horizon"><div id="horizon-inner"><div class="sky"></div><div class="ground"></div><div class="line"></div></div><div class="cross"></div></div>
+
+  <div id="message" class="message"></div>
+
+  <div id="wizard" hidden>
+    <div class="wiz-box">
+      <h3>Настройка стиков</h3>
+      <p class="wiz-step" id="wiz-text">—</p>
+      <p class="wiz-sub">Симулятор сам определит, какой провод за что отвечает.
+        После каждого шага отпустите стик.</p>
+      <ol class="wiz-list" id="wiz-list"></ol>
+      <button id="wiz-cancel" class="ghost">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Боковая панель -->
+<aside id="panel">
+  <h1>Симулятор дрона</h1>
+
+  <section>
+    <h2>Arduino</h2>
+    <div class="row">
+      <button id="btn-serial">Подключить Arduino</button>
+      <select id="baud">
+        <option value="115200" selected>115200</option>
+        <option value="57600">57600</option>
+        <option value="9600">9600</option>
+      </select>
+    </div>
+    <div class="row"><span id="serial-state" class="state off">не подключено</span></div>
+    <div class="row">
+      <button id="btn-wizard">Настроить стики</button>
+      <button id="btn-reset-input" class="ghost">Сброс</button>
+    </div>
+    <div class="row small">раскладка: <code id="map-view">—</code></div>
+    <div class="row small">сырые значения: <code id="raw-values">—</code></div>
+  </section>
+
+  <section>
+    <h2>Положение стиков</h2>
+    <div class="sticks">
+      <div class="stick">
+        <div class="pad">
+          <div class="dot" id="bar-yaw"></div>
+          <div class="thr-track"><div class="thr-fill" id="bar-throttle"></div></div>
+        </div>
+        <span>левый: газ / рыскание</span>
+      </div>
+      <div class="stick">
+        <div class="pad">
+          <div class="dot" id="bar-pitch"></div>
+          <div class="dot ghost-dot" id="bar-roll"></div>
+        </div>
+        <span>правый: тангаж / крен</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Задания</h2>
+    <div class="courses">
+      <button data-course="free" class="active">Свободный полёт</button>
+      <button data-course="slalom">Слалом</button>
+      <button data-course="canyon">Коридор</button>
+      <button data-course="landing">Точная посадка</button>
+    </div>
+    <p id="hint-text" class="hint"></p>
+  </section>
+
+  <section>
+    <h2>Условия</h2>
+    <div class="row">
+      <label for="sens">чувствительность</label>
+      <input type="range" id="sens" min="20" max="100" value="60">
+      <span id="sens-label">60%</span>
+    </div>
+    <div class="row">
+      <label for="expo">плавность у центра</label>
+      <input type="range" id="expo" min="0" max="90" value="60">
+      <span id="expo-label">60%</span>
+    </div>
+    <div class="row">
+      <label for="wind">ветер</label>
+      <input type="range" id="wind" min="0" max="100" value="0">
+      <span id="wind-label">0%</span>
+    </div>
+    <div class="row">
+      <button id="btn-mode" class="ghost">Angle / Acro</button>
+      <button id="btn-camera" class="ghost">Камера (C)</button>
+      <button id="btn-respawn" class="ghost">На старт (R)</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Клавиатура (без Arduino)</h2>
+    <ul class="keys">
+      <li><kbd>W</kbd>/<kbd>S</kbd> газ, <kbd>Space</kbd> — газ зависания</li>
+      <li><kbd>A</kbd>/<kbd>D</kbd> поворот вокруг оси</li>
+      <li><kbd>↑</kbd><kbd>↓</kbd> вперёд/назад, <kbd>←</kbd><kbd>→</kbd> вбок</li>
+      <li><kbd>C</kbd> камера, <kbd>R</kbd> старт, <kbd>M</kbd> режим, <kbd>H</kbd> скрыть панель</li>
+    </ul>
+  </section>
+</aside>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
