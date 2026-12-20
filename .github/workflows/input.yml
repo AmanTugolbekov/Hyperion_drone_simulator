@@ -1,0 +1,21 @@
+name: input
+
+# The trainer claims to prepare a pilot for the real aircraft. This checks the
+# claim: the stick output is encoded into protocol frames and compared against
+# the same test vectors the ground station is held to.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  input:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Input path and protocol conformance
+        run: node tools/test_input.mjs

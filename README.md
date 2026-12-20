@@ -25,7 +25,8 @@ arduino/drone_controller/        the controller sketch
 ARDUINO.md, ARDUINO.ru.md        wiring and setup guide, English and Russian
 tools/serve.py                   local server that defeats module caching
 tools/check_arduino.py           hardware check without the browser
-tools/test_input.mjs             input logic test without browser or hardware
+tools/test_input.mjs             input logic and protocol conformance test
+tools/vectors.json               protocol test vectors, shared with the aircraft
 ```
 
 ## Try it
@@ -113,6 +114,34 @@ are needed. Cameras cycle through chase, FPV, ground and top-down.
 
 ## Tuning the feel
 
+### Two presets, and why it matters which one you train on
+
+The trainer softens the sticks by default. The ground station does not: it
+sends stick position to the aircraft linearly, at full scale, with no curve
+and no multiplier. For a long time neither side said so, which meant a pilot
+could practise until hovering felt easy and then meet an aircraft noticeably
+more responsive than anything they had flown.
+
+So "Conditions" has two presets:
+
+| | sensitivity | softness | for |
+|---|---|---|---|
+| **Trainer** | 60% | 60% | first flights — forgiving, hard to over-control |
+| **As the aircraft** | 100% | 0% | exactly how the ground station drives the real aircraft |
+
+Learn on **Trainer**; before flying the real thing, fly **As the aircraft**
+until that feels ordinary too. The panel says which preset is loaded, and says
+"Custom" as soon as either slider is moved off one.
+
+That the second preset really does match is checked, not asserted:
+`node tools/test_input.mjs` encodes the trainer's own stick output into
+protocol frames and compares them against
+[`tools/vectors.json`](tools/vectors.json), a copy of the test vectors from the
+[umbrella repository](https://github.com/AmanTugolbekov/Hyperion/tree/main/reference)
+that the ground station is held to as well.
+
+### The sliders
+
 Two sliders in "Conditions" decide how twitchy the aircraft is:
 
 - **sensitivity** — an overall multiplier on stick deflection. Around 35–40%
@@ -136,8 +165,9 @@ The airframe parameters — mass, thrust-to-weight ratio, drag, tilt limit — a
 all in the `DroneBody` constructor and are easy to play with.
 
 `node tools/test_input.mjs` exercises the input path without a browser or any
-hardware: it runs the wizard against a deliberately scrambled controller and
-prints the response curve.
+hardware: it runs the wizard against a deliberately scrambled controller,
+prints the response curve, and then checks the stick output against the
+project's protocol vectors. It exits non-zero if those checks fail.
 
 ## Limits
 

@@ -142,22 +142,56 @@ document.getElementById('btn-respawn').addEventListener('click', () => { respawn
 document.getElementById('btn-camera').addEventListener('click', () => { camMode = (camMode + 1) % CAM_MODES.length; });
 
 const sensSlider = document.getElementById('sens');
-sensSlider.value = String(Math.round(input.feel.sensitivity * 100));
-document.getElementById('sens-label').textContent = `${sensSlider.value}%`;
+const expoSlider = document.getElementById('expo');
+const feelNote = document.getElementById('feel-note');
+
+// Which preset is loaded matters enough to say out loud: the trainer softens
+// the sticks, the ground station does not, and a pilot who practises on one
+// and flies the other meets a responsiveness they have not trained for.
+const FEEL_NOTES = {
+  trainer: 'Softened near centre — forgiving for a first flight, but gentler ' +
+    'than the real aircraft.',
+  aircraft: 'Linear, full scale — exactly how the ground station drives the ' +
+    'aircraft. Fly this before you fly the real thing.',
+  custom: 'Custom — neither preset. The aircraft is linear at 100%.',
+};
+
+function syncFeelUi() {
+  sensSlider.value = String(Math.round(input.feel.sensitivity * 100));
+  expoSlider.value = String(Math.round(input.feel.expo * 100));
+  document.getElementById('sens-label').textContent = `${sensSlider.value}%`;
+  document.getElementById('expo-label').textContent = `${expoSlider.value}%`;
+  const preset = input.feelPreset ?? 'custom';
+  feelNote.textContent = FEEL_NOTES[preset];
+  document.getElementById('btn-feel-trainer')
+    .classList.toggle('active', preset === 'trainer');
+  document.getElementById('btn-feel-aircraft')
+    .classList.toggle('active', preset === 'aircraft');
+}
+
 sensSlider.addEventListener('input', () => {
   input.feel.sensitivity = Number(sensSlider.value) / 100;
-  document.getElementById('sens-label').textContent = `${sensSlider.value}%`;
   input.saveSettings();
+  syncFeelUi();
 });
 
-const expoSlider = document.getElementById('expo');
-expoSlider.value = String(Math.round(input.feel.expo * 100));
-document.getElementById('expo-label').textContent = `${expoSlider.value}%`;
 expoSlider.addEventListener('input', () => {
   input.feel.expo = Number(expoSlider.value) / 100;
-  document.getElementById('expo-label').textContent = `${expoSlider.value}%`;
   input.saveSettings();
+  syncFeelUi();
 });
+
+for (const [preset, id] of [['trainer', 'btn-feel-trainer'],
+                            ['aircraft', 'btn-feel-aircraft']]) {
+  document.getElementById(id).addEventListener('click', () => {
+    input.setFeelPreset(preset);
+    syncFeelUi();
+    say(preset === 'aircraft' ? 'Sticks set to match the aircraft'
+                              : 'Sticks set to trainer', 'info', 2);
+  });
+}
+
+syncFeelUi();
 
 const windSlider = document.getElementById('wind');
 windSlider.addEventListener('input', () => {
