@@ -111,6 +111,9 @@ button:hover { filter: brightness(1.1); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
 button.ghost:hover { border-color: var(--accent); }
+/* Marks the loaded stick-feel preset, so the pilot can see at a glance
+   whether the trainer is currently flying like the real aircraft. */
+button.ghost.active { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 600; }
 
 select, input[type=range] { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
 input[type=range] { flex: 1; padding: 0; }

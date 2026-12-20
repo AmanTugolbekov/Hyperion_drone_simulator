@@ -55,7 +55,20 @@ export const WIZARD_STEPS = [
 //          small hand movements stop jerking the aircraft without losing
 //          authority at full deflection.
 //   sensitivity — an overall multiplier on deflection (throttle is untouched).
-const DEFAULT_FEEL = { expo: 0.6, sensitivity: 0.6 };
+//
+// Two presets, because the trainer has two jobs and they pull apart. A first
+// flight should be forgiving; a flight meant to prepare the pilot for the real
+// aircraft should feel like the real aircraft, and the ground station applies
+// no curve and no multiplier at all — a stick at half travel sends half
+// deflection, linearly. Training on 'trainer' and then flying the aircraft is
+// a step up in responsiveness the pilot has not practised, so the trainer says
+// which one is loaded rather than leaving it to be discovered in the air.
+export const FEEL_PRESETS = {
+  trainer:  { expo: 0.6, sensitivity: 0.6 },
+  aircraft: { expo: 0.0, sensitivity: 1.0 },
+};
+
+const DEFAULT_FEEL = { ...FEEL_PRESETS.trainer };
 
 function applyExpo(v, expo) {
   return (1 - expo) * v + expo * v * v * v;
@@ -170,6 +183,26 @@ export class InputManager {
   axisRaw(cmd) {
     const m = this.map[cmd];
     return norm(this.raw[m.src], this.cal[m.src]) * m.sign;
+  }
+
+  /** Loads one of [FEEL_PRESETS]; unknown names are ignored. */
+  setFeelPreset(name) {
+    const preset = FEEL_PRESETS[name];
+    if (!preset) return false;
+    this.feel = { ...preset };
+    this.saveSettings();
+    return true;
+  }
+
+  /** The preset the current feel matches, or null if the sliders have moved. */
+  get feelPreset() {
+    for (const [name, preset] of Object.entries(FEEL_PRESETS)) {
+      if (Math.abs(preset.expo - this.feel.expo) < 1e-6 &&
+          Math.abs(preset.sensitivity - this.feel.sensitivity) < 1e-6) {
+        return name;
+      }
+    }
+    return null;
   }
 
   /** Axis position after the response curve and the sensitivity multiplier. */
