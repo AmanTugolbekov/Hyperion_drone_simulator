@@ -1,12 +1,13 @@
-// Источники управления: Arduino через Web Serial, клавиатура, геймпад.
-// Протокол Arduino (одна строка на кадр, 50 Гц):
+// Control sources: Arduino over Web Serial, keyboard, gamepad.
+// Arduino protocol, one line per frame at 50 Hz:
 //   J,<A0>,<A1>,<A2>,<A3>,<btnL>,<btnR>\n
-// где значения — сырые отсчёты АЦП 0..1023, кнопки 0/1.
+// Values are raw ADC counts 0..1023; buttons are 0/1.
 //
-// Какой пин связан с какой командой, симулятор НЕ угадывает: это определяет
-// мастер настройки («Настроить стики»). Человек двигает стик в нужную сторону,
-// симулятор смотрит, какой канал изменился и в какую сторону, и запоминает.
-// Поэтому неважно, как джойстики развёрнуты в корпусе и перепутаны ли провода.
+// The simulator never guesses which pin drives which command: the setup wizard
+// ("Set up sticks") works it out. The pilot moves a stick the way they want it
+// to act, the simulator sees which channel moved and in which direction, and
+// remembers that. So it does not matter how the joystick modules are turned in
+// the frame, or in what order the wires were pushed onto the board.
 
 export const CHANNELS = ['a0', 'a1', 'a2', 'a3'];
 export const COMMANDS = ['throttle', 'yaw', 'pitch', 'roll'];
@@ -21,7 +22,7 @@ const DEFAULT_CAL = () => ({
   a3: { center: 512, min: 0, max: 1023, deadzone: 25 },
 });
 
-// Пока мастер не пройден — раскладка «как в инструкции».
+// Until the wizard has run, assume the wiring from the build instructions.
 const DEFAULT_MAP = () => ({
   throttle: { src: 'a0', sign: 1 },
   yaw:      { src: 'a1', sign: 1 },
@@ -30,7 +31,7 @@ const DEFAULT_MAP = () => ({
 });
 
 function norm(raw, c) {
-  // Возвращает -1..1 относительно центра, с мёртвой зоной.
+  // Returns -1..1 around the centre, with a dead zone.
   let v = raw >= c.center
     ? (raw - c.center) / Math.max(1, c.max - c.center)
     : (raw - c.center) / Math.max(1, c.center - c.min);
@@ -40,27 +41,28 @@ function norm(raw, c) {
   return Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
 }
 
-// Шаги мастера. Порядок важен: сначала левый стик, потом правый.
+// Wizard steps. The order matters: left stick first, then right.
 export const WIZARD_STEPS = [
-  { cmd: 'throttle', text: 'Левый стик — ВВЕРХ (газ), держите' },
-  { cmd: 'yaw',      text: 'Левый стик — ВПРАВО (поворот), держите' },
-  { cmd: 'pitch',    text: 'Правый стик — ОТ СЕБЯ (вперёд), держите' },
-  { cmd: 'roll',     text: 'Правый стик — ВПРАВО (вбок), держите' },
+  { cmd: 'throttle', text: 'Left stick UP (throttle) — hold it' },
+  { cmd: 'yaw',      text: 'Left stick RIGHT (yaw) — hold it' },
+  { cmd: 'pitch',    text: 'Right stick FORWARD (pitch) — hold it' },
+  { cmd: 'roll',     text: 'Right stick RIGHT (roll) — hold it' },
 ];
 
-// Мягкость управления.
-//   expo — кривая отклика: при 0 стик линейный, при 1 середина хода почти
-//          не действует, а край сохраняет полный размах. Мелкие движения
-//          руки перестают дёргать аппарат, но запас в крайних положениях есть.
-//   sensitivity — общий множитель отклонений (газа не касается).
+// How soft the controls feel.
+//   expo — the response curve. At 0 the stick is linear; at 1 the middle of
+//          its travel barely acts while the ends keep their full range, so
+//          small hand movements stop jerking the aircraft without losing
+//          authority at full deflection.
+//   sensitivity — an overall multiplier on deflection (throttle is untouched).
 const DEFAULT_FEEL = { expo: 0.6, sensitivity: 0.6 };
 
 function applyExpo(v, expo) {
   return (1 - expo) * v + expo * v * v * v;
 }
 
-const MOVE_THRESHOLD = 220;   // отсчётов АЦП, чтобы счесть стик отклонённым
-const BACK_THRESHOLD = 90;    // чтобы счесть, что стик вернулся в центр
+const MOVE_THRESHOLD = 220;   // ADC counts before a stick counts as deflected
+const BACK_THRESHOLD = 90;    // and before it counts as back at centre
 
 export class InputManager {
   constructor() {
@@ -99,7 +101,7 @@ export class InputManager {
   // ---------- Web Serial ----------
 
   async connectSerial(baud = 115200) {
-    if (!this.serialSupported) throw new Error('Этот браузер не умеет Web Serial. Нужен Chrome или Edge.');
+    if (!this.serialSupported) throw new Error('This browser has no Web Serial. Use Chrome or Edge.');
     const port = await navigator.serial.requestPort();
     await port.open({ baudRate: baud });
     this.port = port;
@@ -162,15 +164,15 @@ export class InputManager {
     }
   }
 
-  // ---------- команды ----------
+  // ---------- commands ----------
 
-  /** Сырое положение оси, -1..1, без смягчения. */
+  /** Raw axis position, -1..1, with no softening applied. */
   axisRaw(cmd) {
     const m = this.map[cmd];
     return norm(this.raw[m.src], this.cal[m.src]) * m.sign;
   }
 
-  /** Положение оси после кривой отклика и множителя чувствительности. */
+  /** Axis position after the response curve and the sensitivity multiplier. */
   axis(cmd) {
     const v = applyExpo(this.axisRaw(cmd), this.feel.expo);
     return v * this.feel.sensitivity;
@@ -185,8 +187,8 @@ export class InputManager {
     if (live) { this._prevBtn.L = this.raw.btnL; this._prevBtn.R = this.raw.btnR; }
 
     if (live) {
-      // Вертикаль левого стика пружинит в центр, поэтому газ берём
-      // от нижнего края хода: -1 → 0, +1 → 1.
+      // The left stick springs back to centre, so throttle is measured from
+      // the bottom of its travel: -1 → 0, +1 → 1.
       return {
         throttle: Math.max(0, Math.min(1, (this.axisRaw('throttle') + 1) / 2)),
         yaw: this.axis('yaw'),
@@ -209,14 +211,14 @@ export class InputManager {
       }
     }
 
-    this.source = this.connected ? 'arduino (нет данных)' : 'keyboard';
+    this.source = this.connected ? 'arduino (no data)' : 'keyboard';
     const k = this.keys;
     if (k.has('KeyW')) this._keyThrottle += 0.9 * dt;
     if (k.has('KeyS')) this._keyThrottle -= 0.9 * dt;
     if (k.has('Space')) this._keyThrottle = 0.52;
     this._keyThrottle = Math.max(0, Math.min(1, this._keyThrottle));
-    // Чувствительность действует и на клавиатуру, чтобы ощущение
-    // от симулятора не зависело от того, чем управляют.
+    // Sensitivity applies to the keyboard too, so the simulator feels the
+    // same whatever the pilot flies it with.
     const g = this.feel.sensitivity;
     return {
       throttle: this._keyThrottle,
@@ -227,9 +229,9 @@ export class InputManager {
     };
   }
 
-  // ---------- мастер настройки ----------
+  // ---------- setup wizard ----------
 
-  /** Шаг 0: запомнить центры. Стики должны быть отпущены. */
+  /** Step 0: record the centres. The sticks must be released. */
   startWizard() {
     for (const ch of CHANNELS) this.cal[ch].center = this.raw[ch];
     this.wizard = { step: 0, waitingCenter: false, used: [], map: {} };
@@ -239,7 +241,7 @@ export class InputManager {
   cancelWizard() { this.wizard = null; }
 
   /**
-   * Вызывать каждый кадр, пока идёт мастер.
+   * Call once per frame while the wizard is running.
    * @returns {null | {kind:'assigned', cmd, src, sign, step} | {kind:'done', map}}
    */
   wizardTick() {
@@ -252,7 +254,7 @@ export class InputManager {
       return null;
     }
 
-    // канал, отклонённый сильнее всех и ещё не занятый
+    // the channel that moved most and is not spoken for yet
     let best = null;
     for (const ch of CHANNELS) {
       if (w.used.includes(ch)) continue;
@@ -278,13 +280,13 @@ export class InputManager {
     return { kind: 'assigned', cmd: step.cmd, src: best.ch, sign, step: WIZARD_STEPS[w.step] };
   }
 
-  /** Записать текущее положение стиков как центр. */
+  /** Record the current stick position as the centre. */
   calibrateCenter() {
     for (const ch of CHANNELS) this.cal[ch].center = this.raw[ch];
     this.saveSettings();
   }
 
-  // ---------- сохранение ----------
+  // ---------- persistence ----------
 
   saveSettings() {
     try {
@@ -296,7 +298,7 @@ export class InputManager {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
       if (!s || s.v !== SETTINGS_VERSION) {
-        localStorage.removeItem(STORE_KEY);   // настройки от старой версии
+        localStorage.removeItem(STORE_KEY);   // settings from an older version
         return;
       }
       if (s.cal) for (const ch of CHANNELS) if (s.cal[ch]) Object.assign(this.cal[ch], s.cal[ch]);
@@ -313,9 +315,9 @@ export class InputManager {
     try { localStorage.removeItem(STORE_KEY); } catch {}
   }
 
-  /** Человекочитаемая раскладка — показывается в панели. */
+  /** A readable summary of the mapping, shown in the panel. */
   describeMap() {
-    const ru = { throttle: 'газ', yaw: 'поворот', pitch: 'вперёд', roll: 'вбок' };
-    return COMMANDS.map((c) => `${ru[c]}=${this.map[c].src.toUpperCase()}${this.map[c].sign < 0 ? '−' : '+'}`).join('  ');
+    const label = { throttle: 'thr', yaw: 'yaw', pitch: 'pitch', roll: 'roll' };
+    return COMMANDS.map((c) => `${label[c]}=${this.map[c].src.toUpperCase()}${this.map[c].sign < 0 ? '−' : '+'}`).join('  ');
   }
 }

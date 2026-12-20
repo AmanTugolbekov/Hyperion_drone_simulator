@@ -1,4 +1,4 @@
-// Сцена, модель дрона, препятствия и трассы с воротами.
+// Scene, drone model, obstacles and the gate courses.
 
 import * as THREE from 'three';
 
@@ -20,7 +20,7 @@ export function buildScene(renderer) {
   sun.shadow.camera.far = 140;
   scene.add(sun);
 
-  // земля
+  // ground
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(400, 400),
     new THREE.MeshStandardMaterial({ color: 0x6b8f4a, roughness: 1 })
@@ -29,14 +29,14 @@ export function buildScene(renderer) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // разметка площадки
+  // field markings
   const grid = new THREE.GridHelper(200, 100, 0x88aa66, 0x7b9c5c);
   grid.position.y = 0.01;
   grid.material.opacity = 0.45;
   grid.material.transparent = true;
   scene.add(grid);
 
-  // посадочная площадка
+  // landing pad
   const pad = new THREE.Mesh(
     new THREE.CircleGeometry(2.2, 48),
     new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.8 })
@@ -64,7 +64,7 @@ export function buildDrone() {
   body.castShadow = true;
   group.add(body);
 
-  // «нос» — чтобы было видно, куда смотрит дрон
+  // the nose, so it is obvious which way the drone faces
   const nose = new THREE.Mesh(
     new THREE.ConeGeometry(0.07, 0.22, 12),
     new THREE.MeshStandardMaterial({ color: 0xff4d4d, roughness: 0.4 })
@@ -119,11 +119,11 @@ export function buildDrone() {
   }
 
   group.userData.rotors = rotors;
-  group.userData.radius = 0.42;   // радиус для столкновений
+  group.userData.radius = 0.42;   // collision radius
   return group;
 }
 
-/** Ворота: тор, сквозь который надо пролететь. */
+/** A gate: a torus the pilot has to fly through. */
 function makeGate(x, y, z, rotY = 0, radius = 1.6) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
@@ -174,15 +174,15 @@ function makeTree(x, z, h = 5) {
   crown.castShadow = true;
   g.add(trunk, crown);
   g.position.set(x, 0, z);
-  // столкновение считаем по цилиндру ствола + шару кроны
+  // collisions use a cylinder for the trunk plus a sphere for the crown
   g.userData = { type: 'tree', trunkR: 0.25, h, crownR: h * 0.42, crownY: h * 0.95 };
   return g;
 }
 
 export const COURSES = {
   free: {
-    name: 'Свободный полёт',
-    hint: 'Площадка без заданий. Привыкните к газу и наклонам: взлёт, зависание, посадка в круг.',
+    name: 'Free flight',
+    hint: 'An open field, no tasks. Get used to throttle and tilt: take off, hover, land in the circle.',
     build: () => {
       const objects = [];
       objects.push(makeBox(-9, 0, -7, 3, 2.2, 3, 0x9a6a4a));
@@ -194,8 +194,8 @@ export const COURSES = {
     },
   },
   slalom: {
-    name: 'Слалом',
-    hint: 'Пять ворот змейкой. Держите высоту и входите в кольцо ровно, без крена.',
+    name: 'Slalom',
+    hint: 'Five gates in a zigzag. Hold your altitude and enter each ring level, without roll.',
     build: () => {
       const gates = [
         makeGate(0, 2.2, -8, 0),
@@ -213,8 +213,8 @@ export const COURSES = {
     },
   },
   canyon: {
-    name: 'Коридор',
-    hint: 'Узкий проход между стенами и ворота на разной высоте. Нужна точность по крену.',
+    name: 'Corridor',
+    hint: 'A narrow gap between walls, with gates at different heights. Roll has to be precise.',
     build: () => {
       const objects = [];
       for (let i = 0; i < 8; i++) {
@@ -231,8 +231,8 @@ export const COURSES = {
     },
   },
   landing: {
-    name: 'Точная посадка',
-    hint: 'Пролетите ворота, вернитесь и сядьте в жёлтый круг со скоростью меньше 1 м/с.',
+    name: 'Spot landing',
+    hint: 'Fly the gates, come back and touch down inside the yellow circle below 1 m/s.',
     build: () => {
       const gates = [
         makeGate(0, 3.0, -12, 0),
@@ -282,20 +282,20 @@ export class Course {
     });
   }
 
-  /** @returns {null|'gate'|'finish'} событие */
+  /** @returns {null|'gate'|'finish'} the event, if any */
   checkGates(prevPos, pos) {
     if (this.nextGate >= this.gates.length) return null;
     const gate = this.gates[this.nextGate];
     const n = new THREE.Vector3(0, 0, 1).applyEuler(gate.rotation);
     const toPrev = prevPos.clone().sub(gate.position).dot(n);
     const toCur = pos.clone().sub(gate.position).dot(n);
-    if (Math.sign(toPrev) === Math.sign(toCur)) return null;  // не пересекли плоскость
-    // точка пересечения
+    if (Math.sign(toPrev) === Math.sign(toCur)) return null;  // the plane was not crossed
+    // crossing point
     const t = toPrev / (toPrev - toCur);
     const hit = prevPos.clone().lerp(pos, t);
     const planar = hit.clone().sub(gate.position);
     planar.addScaledVector(n, -planar.dot(n));
-    if (planar.length() > gate.userData.radius) return null;   // мимо кольца
+    if (planar.length() > gate.userData.radius) return null;   // outside the ring
     gate.userData.passed = true;
     this.nextGate++;
     this.highlightNext();
@@ -306,7 +306,7 @@ export class Course {
     return 'gate';
   }
 
-  /** @returns {null|string} причина столкновения */
+  /** @returns {null|string} what was hit, if anything */
   checkCollision(pos, radius) {
     for (const o of this.objects) {
       const u = o.userData;
@@ -316,23 +316,23 @@ export class Course {
         const dx = Math.max(Math.abs(p.x) - h.x, 0);
         const dy = Math.max(Math.abs(p.y) - h.y, 0);
         const dz = Math.max(Math.abs(p.z) - h.z, 0);
-        if (Math.hypot(dx, dy, dz) < radius) return 'удар о постройку';
+        if (Math.hypot(dx, dy, dz) < radius) return 'hit a building';
       } else if (u.type === 'tree') {
         const dxz = Math.hypot(pos.x - o.position.x, pos.z - o.position.z);
-        if (pos.y < u.h && dxz < u.trunkR + radius) return 'удар о ствол дерева';
+        if (pos.y < u.h && dxz < u.trunkR + radius) return 'hit a tree trunk';
         const dCrown = pos.distanceTo(new THREE.Vector3(o.position.x, u.crownY, o.position.z));
-        if (dCrown < u.crownR * 0.8 + radius) return 'запутался в кроне';
+        if (dCrown < u.crownR * 0.8 + radius) return 'caught in the branches';
       }
     }
     for (const g of this.gates) {
-      // столкновение с самим кольцом: рядом с плоскостью, но не в отверстии
+      // hitting the ring itself: near its plane, but not through the opening
       const n = new THREE.Vector3(0, 0, 1).applyEuler(g.rotation);
       const p = pos.clone().sub(g.position);
       const along = Math.abs(p.dot(n));
       if (along > 0.2 + radius) continue;
       const planar = p.clone().addScaledVector(n, -p.dot(n)).length();
       const R = g.userData.radius;
-      if (Math.abs(planar - R) < 0.12 + radius) return 'задел ворота';
+      if (Math.abs(planar - R) < 0.12 + radius) return 'clipped a gate';
     }
     return null;
   }

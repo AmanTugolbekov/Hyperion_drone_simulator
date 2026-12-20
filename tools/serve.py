@@ -1,18 +1,18 @@
 """
-Локальный сервер для симулятора.
+Local server for the simulator.
 
-Отличается от `python -m http.server` двумя вещами:
-  * запрещает браузеру кешировать файлы;
-  * подставляет к адресам модулей метку версии (?v=…), которая меняется
-    при каждой правке в js/.
+It differs from `python -m http.server` in two ways:
+  * it forbids the browser to cache anything;
+  * it stamps a version onto module URLs (?v=…) that changes whenever a file
+    under js/ is edited.
 
-Второе важнее первого: браузеры кешируют ES-модули отдельно и упорно,
-и одного заголовка Cache-Control часто не хватает — страница продолжает
-исполнять старый код даже после Ctrl+F5. С меткой версии адрес модуля
-меняется вместе с файлом, и взяться старому коду просто неоткуда.
+The second one matters more. Browsers cache ES modules separately and
+stubbornly, and a Cache-Control header is often not enough: the page keeps
+running the old code even after a hard reload. With a version stamp the URL
+changes along with the file, so there is nowhere for stale code to come from.
 
-Запуск:  python tools/serve.py        (по умолчанию порт 8000)
-         python tools/serve.py 8080
+Run:  python tools/serve.py        (port 8000 by default)
+      python tools/serve.py 8080
 """
 import sys, os, re, http.server, socketserver
 
@@ -20,14 +20,14 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JS_DIR = os.path.join(ROOT, "js")
 
-# Переписываем только свой код; three.js в js/vendor не трогаем,
-# он большой и меняется разве что при обновлении библиотеки.
+# Only our own code is rewritten; three.js in js/vendor is left alone, since it
+# is large and only changes when the library is updated.
 IMPORT_RE = re.compile(rb"(from\s+['\"])(\./[\w./-]+\.js)(['\"])")
 SCRIPT_RE = re.compile(rb"(src=['\"])(\.?/?js/main\.js)(['\"])")
 
 
 def version() -> str:
-    """Метка версии: самое свежее время правки среди наших js-файлов."""
+    """Version stamp: the newest modification time among our js files."""
     newest = 0.0
     for name in os.listdir(JS_DIR):
         if name.endswith(".js"):
@@ -73,9 +73,9 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("127.0.0.1", PORT), DevHandler) as httpd:
-        print(f"Симулятор: http://localhost:{PORT}   (версия кода {version()})")
-        print("Остановить — Ctrl+C")
+        print(f"Simulator: http://localhost:{PORT}   (code version {version()})")
+        print("Stop with Ctrl+C")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
-            print("\nостановлен")
+            print("\nstopped")

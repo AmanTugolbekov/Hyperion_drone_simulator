@@ -18,7 +18,7 @@ const input = new InputManager();
 
 let course = new Course(scene, 'free');
 
-// ---------- камеры ----------
+// ---------- cameras ----------
 const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
 const CAM_MODES = ['chase', 'fpv', 'ground', 'top'];
 let camMode = 0;
@@ -38,12 +38,12 @@ function updateCamera(dt) {
   const mode = CAM_MODES[camMode];
   if (mode === 'fpv') {
     camera.fov = 90;
-    // Выносим камеру чуть вперёд носового конуса (он кончается на -0.37),
-    // иначе он закрывает нижнюю треть кадра.
+    // Sit the camera just ahead of the nose cone (it ends at -0.37),
+    // otherwise the cone covers the bottom third of the frame.
     const offset = new THREE.Vector3(0, 0.12, -0.45).applyQuaternion(drone.quaternion);
     camera.position.copy(drone.position).add(offset);
-    // Камера смотрит вдоль своего -Z, нос дрона тоже направлен в -Z,
-    // поэтому разворачивать её не нужно: ориентации совпадают.
+    // A camera looks down its own -Z and the drone's nose points at -Z too,
+    // so no extra turn is needed: the orientations already agree.
     camera.quaternion.copy(drone.quaternion);
   } else if (mode === 'chase') {
     camera.fov = 62;
@@ -64,12 +64,12 @@ function updateCamera(dt) {
   camera.updateProjectionMatrix();
 }
 
-// ---------- ветер ----------
+// ---------- wind ----------
 let windStrength = 0;        // 0..1
 const windVector = new THREE.Vector3();
 let windPhase = 0;
 
-// ---------- состояние задания ----------
+// ---------- course run state ----------
 const mission = { time: 0, running: false, gatesTotal: 0, best: {} };
 try { mission.best = JSON.parse(localStorage.getItem('droneSimBest') || '{}'); } catch {}
 
@@ -113,7 +113,7 @@ function loadCourse(key) {
     b.classList.toggle('active', b.dataset.course === key));
   respawn();
   const b = mission.best[key];
-  say(`${COURSES[key].name}${b ? ` · лучший результат ${b.toFixed(1)} с` : ''}`, 'info', 3);
+  say(`${COURSES[key].name}${b ? ` · best ${b.toFixed(1)} s` : ''}`, 'info', 3);
 }
 
 function respawn() {
@@ -135,10 +135,10 @@ document.querySelectorAll('[data-course]').forEach((btn) => {
 const modeBtn = document.getElementById('btn-mode');
 modeBtn.addEventListener('click', () => {
   body.mode = body.mode === MODES.ANGLE ? MODES.ACRO : MODES.ANGLE;
-  say(body.mode === MODES.ANGLE ? 'Режим Angle: дрон сам выравнивается' : 'Режим Acro: выравнивать придётся самому', 'info', 3);
+  say(body.mode === MODES.ANGLE ? 'Angle mode: the drone levels itself' : 'Acro mode: levelling is up to you', 'info', 3);
 });
 
-document.getElementById('btn-respawn').addEventListener('click', () => { respawn(); say('Дрон на старте', 'info', 1.5); });
+document.getElementById('btn-respawn').addEventListener('click', () => { respawn(); say('Back on the pad', 'info', 1.5); });
 document.getElementById('btn-camera').addEventListener('click', () => { camMode = (camMode + 1) % CAM_MODES.length; });
 
 const sensSlider = document.getElementById('sens');
@@ -170,29 +170,29 @@ const serialState = document.getElementById('serial-state');
 serialBtn.addEventListener('click', async () => {
   if (input.connected) {
     await input.disconnectSerial();
-    serialBtn.textContent = 'Подключить Arduino';
-    serialState.textContent = 'не подключено';
+    serialBtn.textContent = 'Connect Arduino';
+    serialState.textContent = 'not connected';
     serialState.className = 'state off';
     return;
   }
   try {
-    serialState.textContent = 'открываю порт…';
+    serialState.textContent = 'opening port…';
     await input.connectSerial(Number(document.getElementById('baud').value));
-    serialBtn.textContent = 'Отключить';
-    serialState.textContent = 'подключено';
+    serialBtn.textContent = 'Disconnect';
+    serialState.textContent = 'connected';
     serialState.className = 'state on';
-    say('Arduino подключена', 'good', 2);
+    say('Arduino connected', 'good', 2);
   } catch (e) {
-    serialState.textContent = e.message || 'ошибка';
+    serialState.textContent = e.message || 'error';
     serialState.className = 'state off';
   }
 });
 if (!input.serialSupported) {
   serialBtn.disabled = true;
-  serialState.textContent = 'нужен Chrome / Edge';
+  serialState.textContent = 'needs Chrome / Edge';
 }
 
-// ---------- мастер настройки стиков ----------
+// ---------- stick setup wizard ----------
 const wizEl = document.getElementById('wizard');
 const wizText = document.getElementById('wiz-text');
 const wizList = document.getElementById('wiz-list');
@@ -210,7 +210,7 @@ function renderWizList(current) {
 
 function startWizard() {
   if (!input.live) {
-    say('Сначала подключите Arduino — мастеру нужны данные с пульта', 'bad', 3.5);
+    say('Connect the Arduino first — the wizard needs live stick data', 'bad', 3.5);
     return;
   }
   const first = input.startWizard();
@@ -227,23 +227,23 @@ function stopWizard() {
 document.getElementById('btn-wizard').addEventListener('click', startWizard);
 document.getElementById('wiz-cancel').addEventListener('click', () => {
   stopWizard();
-  say('Настройка отменена', 'info', 2);
+  say('Setup cancelled', 'info', 2);
 });
 
 document.getElementById('btn-reset-input').addEventListener('click', () => {
   input.resetSettings();
   stopWizard();
-  say('Настройки пульта сброшены', 'info', 2.5);
+  say('Controller settings reset', 'info', 2.5);
 });
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') camMode = (camMode + 1) % CAM_MODES.length;
-  if (e.code === 'KeyR') { respawn(); say('Дрон на старте', 'info', 1.5); }
+  if (e.code === 'KeyR') { respawn(); say('Back on the pad', 'info', 1.5); }
   if (e.code === 'KeyM') modeBtn.click();
   if (e.code === 'KeyH') document.body.classList.toggle('hide-panel');
 });
 
-// ---------- цикл ----------
+// ---------- main loop ----------
 const prevPos = new THREE.Vector3();
 let last = performance.now();
 
@@ -261,11 +261,11 @@ function tick(now) {
       renderWizList(input.wizard.step);
     } else if (ev?.kind === 'done') {
       wizEl.hidden = true;
-      say('Стики настроены: ' + input.describeMap(), 'good', 5);
+      say('Sticks configured: ' + input.describeMap(), 'good', 5);
     }
   }
 
-  // ветер: медленный дрейф + порывы
+  // wind: a slow drift plus gusts
   windPhase += dt;
   const gust = 0.6 + 0.4 * Math.sin(windPhase * 0.7) * Math.sin(windPhase * 0.23 + 1.3);
   windVector.set(
@@ -279,7 +279,7 @@ function tick(now) {
 
   if (!body.crashed) {
     const hit = course.checkCollision(body.position, drone.userData.radius);
-    if (hit) { body.crash(hit); say(`Крушение: ${hit}. R — на старт`, 'bad', 4); }
+    if (hit) { body.crash(hit); say(`Crash: ${hit}. Press R to restart`, 'bad', 4); }
   }
 
   if (!body.crashed && !course.finished) {
@@ -289,16 +289,16 @@ function tick(now) {
     if (mission.running) mission.time += dt;
 
     const ev = course.checkGates(prevPos, body.position);
-    if (ev === 'gate') say(`Ворота ${course.nextGate} из ${course.gates.length}`, 'good', 1.2);
+    if (ev === 'gate') say(`Gate ${course.nextGate} of ${course.gates.length}`, 'good', 1.2);
     if (ev === 'finish') finish();
 
     if (course.requireLanding && course.nextGate >= course.gates.length) {
       const onPad = Math.hypot(body.position.x, body.position.z) < 2.0;
-      if (body.landed && onPad && body.speed < 1.0 && cmd.throttle < 0.2) finish('Посадка в круг!');
+      if (body.landed && onPad && body.speed < 1.0 && cmd.throttle < 0.2) finish('Landed on the pad!');
     }
   }
 
-  // визуал
+  // visuals
   drone.position.copy(body.position);
   drone.quaternion.copy(body.quaternion);
   for (const r of drone.userData.rotors) r.group.rotation.y = body.rotorSpin * r.dir * 6;
@@ -310,7 +310,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-function finish(text = 'Трасса пройдена!') {
+function finish(text = 'Course complete!') {
   if (course.finished) return;
   course.finished = true;
   mission.running = false;
@@ -321,7 +321,7 @@ function finish(text = 'Трасса пройдена!') {
     mission.best[course.key] = t;
     try { localStorage.setItem('droneSimBest', JSON.stringify(mission.best)); } catch {}
   }
-  say(`${text} Время ${t.toFixed(1)} с${record ? ' — новый рекорд!' : ` (рекорд ${prev.toFixed(1)} с)`}`, 'good', 6);
+  say(`${text} Time ${t.toFixed(1)} s${record ? ' — new best!' : ` (best ${prev.toFixed(1)} s)`}`, 'good', 6);
 }
 
 function updateHud(cmd, dt) {
@@ -331,8 +331,8 @@ function updateHud(cmd, dt) {
   hud.bat.textContent = Math.round(body.batteryWh);
   hud.mode.textContent = body.mode === MODES.ANGLE ? 'Angle' : 'Acro';
   hud.src.textContent = input.connected && cmd.live
-    ? `Arduino ${input.packetRate} Гц`
-    : (input.source === 'gamepad' ? 'геймпад' : 'клавиатура');
+    ? `Arduino ${input.packetRate} Hz`
+    : (input.source === 'gamepad' ? 'gamepad' : 'keyboard');
   hud.gates.textContent = course.gates.length ? `${course.nextGate}/${course.gates.length}` : '—';
   hud.time.textContent = course.gates.length ? mission.time.toFixed(1) : '—';
 
@@ -363,5 +363,5 @@ function updateHud(cmd, dt) {
 loadCourse('free');
 requestAnimationFrame(tick);
 
-// Для отладки и занятий: состояние доступно из консоли как window.sim
+// For debugging and lessons: the live state is reachable from the console as window.sim
 window.sim = { body, drone, input, get course() { return course; }, THREE };

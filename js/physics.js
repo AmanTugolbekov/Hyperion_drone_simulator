@@ -1,26 +1,27 @@
-// Физика квадрокоптера: упрощённая, но честная модель.
-// Оси: X — вправо, Y — вверх, Z — назад (правая система, как в Three.js).
-// Управление как у настоящего аппарата в режиме Angle (self-level):
-// стики задают ЖЕЛАЕМЫЕ углы крена/тангажа, автоматика их удерживает.
+// Quadcopter flight model: simplified, but honest about the physics that
+// matter for learning to fly.
+// Axes: X right, Y up, Z back — right-handed, as in Three.js.
+// Angle mode behaves like a real self-levelling aircraft: the sticks ask for
+// a roll/pitch ANGLE and the controller holds it.
 
 import * as THREE from 'three';
 
 export const MODES = {
-  ANGLE: 'angle',   // стик = угол наклона, отпустил — выровнялся (для новичка)
-  ACRO: 'acro',     // стик = угловая скорость, сам не выравнивается (для опытных)
+  ANGLE: 'angle',   // stick = tilt angle; release it and the drone levels (beginners)
+  ACRO: 'acro',     // stick = rotation rate; no self-levelling (experienced pilots)
 };
 
 const G = 9.81;
 
 export class DroneBody {
   constructor(opts = {}) {
-    this.mass = opts.mass ?? 0.65;          // кг
-    this.maxThrust = opts.maxThrust ?? 2.2; // отношение тяги к весу на полном газу
+    this.mass = opts.mass ?? 0.65;          // kg
+    this.maxThrust = opts.maxThrust ?? 2.2; // thrust-to-weight ratio at full throttle
     this.dragLinear = opts.dragLinear ?? 0.55;
     this.dragVertical = opts.dragVertical ?? 0.9;
-    this.maxAngleDeg = opts.maxAngleDeg ?? 22;   // предел наклона в режиме Angle
-    this.maxRateDeg = opts.maxRateDeg ?? 150;    // град/с в Acro
-    this.yawRateDeg = opts.yawRateDeg ?? 80;     // град/с рыскания
+    this.maxAngleDeg = opts.maxAngleDeg ?? 22;   // tilt limit in Angle mode
+    this.maxRateDeg = opts.maxRateDeg ?? 150;    // deg/s in Acro
+    this.yawRateDeg = opts.yawRateDeg ?? 80;     // deg/s of yaw
     this.mode = MODES.ANGLE;
 
     this.reset();
@@ -30,37 +31,37 @@ export class DroneBody {
     this.position = position.clone();
     this.velocity = new THREE.Vector3();
     this.quaternion = new THREE.Quaternion();
-    this.euler = { roll: 0, pitch: 0, yaw: 0 };   // радианы
+    this.euler = { roll: 0, pitch: 0, yaw: 0 };   // radians
     this.angularVelocity = { roll: 0, pitch: 0, yaw: 0 };
     this.landed = true;
     this.crashed = false;
     this.rotorSpin = 0;
     this.throttleOut = 0;
-    this.batteryWh = 100;   // проценты
+    this.batteryWh = 100;   // percent
   }
 
   /**
    * @param {object} input {throttle:0..1, yaw:-1..1, pitch:-1..1, roll:-1..1}
-   * @param {number} dt секунды
+   * @param {number} dt seconds
    * @param {object} env {windVector: THREE.Vector3}
    */
   step(input, dt, env = {}) {
     if (this.crashed) { this.rotorSpin *= 0.92; return; }
 
-    dt = Math.min(dt, 0.05); // защита от скачков при сворачивании вкладки
+    dt = Math.min(dt, 0.05); // guard against jumps when the tab is backgrounded
 
     const maxAngle = THREE.MathUtils.degToRad(this.maxAngleDeg);
     const yawRate = THREE.MathUtils.degToRad(this.yawRateDeg);
 
-    // Знак: чтобы «стик вперёд» давал движение вперёд (нос дрона смотрит в -Z),
-    // наклон по тангажу должен быть отрицательным, по крену — тоже.
+    // Signs: the nose points at -Z, so "stick forward" has to produce a
+    // negative pitch angle to fly forward; roll works the same way.
     const rollCmd = -input.roll;
     const pitchCmd = -input.pitch;
-    const yawCmd = -input.yaw;   // стик вправо = поворот вправо
+    const yawCmd = -input.yaw;   // stick right = turn right
 
-    // --- угловая динамика ---
+    // --- angular dynamics ---
     if (this.mode === MODES.ANGLE) {
-      // ПД-регулятор подтягивает текущий угол к заданному стиком
+      // A PD controller pulls the current angle towards the one the stick asks for
       const targetRoll = rollCmd * maxAngle;
       const targetPitch = pitchCmd * maxAngle;
       const kP = 6.5, kD = 3.6;
@@ -69,7 +70,7 @@ export class DroneBody {
       this.angularVelocity.roll += aRoll * dt;
       this.angularVelocity.pitch += aPitch * dt;
     } else {
-      // Acro: стик — это скорость вращения напрямую
+      // Acro: the stick is the rotation rate itself
       const maxRate = THREE.MathUtils.degToRad(this.maxRateDeg);
       const tau = 0.08;
       this.angularVelocity.roll += (rollCmd * maxRate - this.angularVelocity.roll) * (dt / tau);
@@ -89,8 +90,8 @@ export class DroneBody {
     const e = new THREE.Euler(this.euler.pitch, this.euler.yaw, this.euler.roll, 'YXZ');
     this.quaternion.setFromEuler(e);
 
-    // --- тяга ---
-    // Газ 0..1 → ускорение вдоль «верха» самого дрона.
+    // --- thrust ---
+    // Throttle 0..1 becomes acceleration along the drone's own "up".
     const thrustAcc = input.throttle * this.maxThrust * G;
     this.throttleOut = input.throttle;
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.quaternion);
@@ -98,12 +99,12 @@ export class DroneBody {
 
     accel.y -= G;
 
-    // сопротивление воздуха
+    // air drag
     accel.x -= this.velocity.x * this.dragLinear;
     accel.z -= this.velocity.z * this.dragLinear;
     accel.y -= this.velocity.y * this.dragVertical;
 
-    // ветер
+    // wind
     if (env.windVector) {
       accel.x += env.windVector.x;
       accel.y += env.windVector.y;
@@ -113,20 +114,20 @@ export class DroneBody {
     this.velocity.addScaledVector(accel, dt);
     this.position.addScaledVector(this.velocity, dt);
 
-    // --- земля ---
+    // --- ground ---
     const groundY = 0.18;
     if (this.position.y <= groundY) {
       const impact = -this.velocity.y;
       this.position.y = groundY;
       if (impact > 4.5) {
-        this.crash('жёсткая посадка');
+        this.crash('heavy landing');
       } else {
         this.velocity.y = 0;
         this.velocity.x *= 0.75;
         this.velocity.z *= 0.75;
         this.landed = true;
         if (this.mode === MODES.ANGLE && input.throttle < 0.15) {
-          // стоим на земле — выравниваемся
+          // sitting on the ground: settle level
           this.euler.roll *= 0.85;
           this.euler.pitch *= 0.85;
         }
@@ -135,12 +136,12 @@ export class DroneBody {
       this.landed = false;
     }
 
-    // визуальная скорость винтов и расход «батареи»
+    // visual rotor speed and battery drain
     this.rotorSpin += (8 + input.throttle * 45) * dt;
     this.batteryWh = Math.max(0, this.batteryWh - (0.35 + input.throttle * 1.6) * dt);
   }
 
-  crash(reason = 'столкновение') {
+  crash(reason = 'collision') {
     if (this.crashed) return;
     this.crashed = true;
     this.crashReason = reason;

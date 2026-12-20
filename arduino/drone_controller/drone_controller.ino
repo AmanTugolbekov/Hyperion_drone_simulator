@@ -1,35 +1,39 @@
 /*
-  drone_controller.ino — пульт для 3D-симулятора дрона.
+  drone_controller.ino — the stick controller for the Hyperion flight simulator.
 
-  Два аналоговых джойстика (модули KY-023 / PS2-style) отдают в браузер
-  сырые значения АЦП по USB-Serial. Калибровка, мёртвая зона и инверсия
-  осей делаются в симуляторе — так ученик видит, что именно приходит
-  с железа, и сам настраивает пульт.
+  Two analogue joysticks (KY-023 / PS2-style modules) report their raw ADC
+  readings to the browser over USB serial. Calibration, dead zone and axis
+  direction are all handled in the simulator, so a student can see exactly what
+  the hardware sends and set the controller up themselves.
 
   ---------------------------------------------------------------
-  СХЕМА ПОДКЛЮЧЕНИЯ (Arduino Uno / Nano / Leonardo / Micro)
+  WIRING (Arduino Uno / Nano / Leonardo / Micro)
   ---------------------------------------------------------------
-    Левый джойстик (газ и рыскание):
-      VRy  -> A0      вертикаль = газ
-      VRx  -> A1      горизонталь = рыскание (поворот вокруг оси)
-      SW   -> D2      кнопка (нажатие на стик)
-    Правый джойстик (наклоны):
-      VRy  -> A2      вертикаль = тангаж (вперёд / назад)
-      VRx  -> A3      горизонталь = крен (вбок)
-      SW   -> D3      кнопка
-    Оба модуля:
-      +5V  -> 5V      (на 3.3-вольтовых платах — к 3V3!)
+    Left joystick (throttle and yaw):
+      VRy  -> A0      vertical   = throttle
+      VRx  -> A1      horizontal = yaw (turn on the spot)
+      SW   -> D2      button (press the stick down)
+    Right joystick (tilt):
+      VRy  -> A2      vertical   = pitch (forward / back)
+      VRx  -> A3      horizontal = roll (sideways)
+      SW   -> D3      button
+    Both modules:
+      +5V  -> 5V      (on a 3.3 V board use 3V3 instead!)
       GND  -> GND
 
-  ---------------------------------------------------------------
-  ФОРМАТ ДАННЫХ
-  ---------------------------------------------------------------
-    J,<газ>,<рыскание>,<тангаж>,<крен>,<кнопкаL>,<кнопкаR>\n
-    Например:  J,512,498,505,511,0,0
-    Значения 0..1023, кнопки 0/1 (1 = нажата). 50 строк в секунду.
+  The wizard in the simulator works out the mapping from how the sticks move,
+  so this wiring is a suggestion, not a requirement: swapped or rotated
+  joysticks are sorted out in software.
 
-  Открывать монитор порта Arduino IDE во время работы симулятора нельзя:
-  порт занимает кто-то один.
+  ---------------------------------------------------------------
+  WIRE FORMAT
+  ---------------------------------------------------------------
+    J,<A0>,<A1>,<A2>,<A3>,<buttonL>,<buttonR>\n
+    For example:  J,512,498,505,511,0,0
+    Values are 0..1023, buttons 0/1 (1 = pressed), 50 lines per second.
+
+  Do not keep the Arduino IDE serial monitor open while the simulator runs:
+  only one program at a time can hold the port.
 */
 
 const uint8_t PIN_THROTTLE = A0;
@@ -40,16 +44,16 @@ const uint8_t PIN_BTN_L    = 2;
 const uint8_t PIN_BTN_R    = 3;
 
 const unsigned long BAUD = 115200;
-const unsigned long PERIOD_MS = 20;   // 50 Гц
+const unsigned long PERIOD_MS = 20;   // 50 Hz
 
-// Сглаживание: экспоненциальное среднее, чтобы убрать дрожание АЦП.
-// 0.0 — без сглаживания (дёргано), 0.8 — очень плавно, но с задержкой.
+// Smoothing: an exponential moving average that takes the jitter out of the
+// ADC. 0.0 is no smoothing (twitchy), 0.8 is very smooth but laggy.
 const float SMOOTH = 0.35f;
 
 float sThrottle, sYaw, sPitch, sRoll;
 unsigned long lastSend = 0;
 
-// Медианa из трёх измерений — дешёвый способ выбросить случайные скачки.
+// Median of three readings — a cheap way to throw out stray spikes.
 int readAxis(uint8_t pin) {
   int a = analogRead(pin);
   int b = analogRead(pin);
@@ -61,7 +65,7 @@ int readAxis(uint8_t pin) {
 
 void setup() {
   Serial.begin(BAUD);
-  pinMode(PIN_BTN_L, INPUT_PULLUP);   // кнопки джойстиков замыкают на GND
+  pinMode(PIN_BTN_L, INPUT_PULLUP);   // the stick buttons pull the pin to GND
   pinMode(PIN_BTN_R, INPUT_PULLUP);
 
   sThrottle = readAxis(PIN_THROTTLE);
@@ -80,7 +84,7 @@ void loop() {
   sPitch    += (readAxis(PIN_PITCH)    - sPitch)    * (1.0f - SMOOTH);
   sRoll     += (readAxis(PIN_ROLL)     - sRoll)     * (1.0f - SMOOTH);
 
-  // INPUT_PULLUP: отпущена = HIGH, нажата = LOW. Инвертируем.
+  // With INPUT_PULLUP a released button reads HIGH and a pressed one LOW.
   int btnL = (digitalRead(PIN_BTN_L) == LOW) ? 1 : 0;
   int btnR = (digitalRead(PIN_BTN_R) == LOW) ? 1 : 0;
 
